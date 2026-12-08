@@ -8,6 +8,7 @@ const ICON_EFFICIENCY_ID: u16 = 103;
 
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
+    println!("cargo:rerun-if-changed=assets/app.manifest");
     println!("cargo:rerun-if-changed=assets/balance.ico");
     println!("cargo:rerun-if-changed=assets/performance.ico");
     println!("cargo:rerun-if-changed=assets/eco.ico");
@@ -33,6 +34,7 @@ fn main() {
             "#define IDI_POWERMODE_PERFORMANCE {performance_id}\n",
             "#define IDI_POWERMODE_EFFICIENCY {efficiency_id}\n",
             "\n",
+            "1 24 \"{manifest_path}\"\n",
             "IDI_POWERMODE_BALANCED ICON \"{balanced_icon}\"\n",
             "IDI_POWERMODE_PERFORMANCE ICON \"{performance_icon}\"\n",
             "IDI_POWERMODE_EFFICIENCY ICON \"{efficiency_icon}\"\n",
@@ -73,6 +75,7 @@ fn main() {
         balanced_id = ICON_BALANCED_ID,
         performance_id = ICON_PERFORMANCE_ID,
         efficiency_id = ICON_EFFICIENCY_ID,
+        manifest_path = resource_path(&manifest_dir, "assets/app.manifest"),
         balanced_icon = resource_path(&manifest_dir, "assets/balance.ico"),
         performance_icon = resource_path(&manifest_dir, "assets/performance.ico"),
         efficiency_icon = resource_path(&manifest_dir, "assets/eco.ico"),

@@ -4,7 +4,7 @@ use crate::power::PowerMode;
 #[derive(Clone,Debug,Serialize,Deserialize,Default)]
 #[serde(default)]
 pub struct Pair { pub ac: Option<u32>, pub dc: Option<u32> }
-#[derive(Clone,Debug,Serialize,Deserialize,Default)]
+#[derive(Clone,Debug,Serialize,Deserialize,Default,PartialEq,Eq)]
 #[serde(default)]
 pub struct Screen { pub id:String, pub name:String, pub hz:u32 }
 #[derive(Clone,Debug,Serialize,Deserialize,Default)]
@@ -18,16 +18,16 @@ pub struct Profile {
 }
 #[derive(Clone,Debug,Serialize,Deserialize)]
 #[serde(default)]
-pub struct Config { pub profiles: [Profile;3], pub last:Option<u32>, pub restore_on_login:bool, pub original:Option<Profile>, pub original_mode:Option<u32> }
+pub struct Config { pub schema:u32, pub last_report:String, pub approved_screens:[Vec<Screen>;3], pub profiles: [Profile;3], pub last:Option<u32>, pub restore_on_login:bool, pub original:Option<Profile>, pub original_mode:Option<u32> }
 impl Default for Config {
     fn default()->Self {
         let mut p=[Profile::default(),Profile::default(),Profile::default()];
         p[0].msi_label="Smart Auto".into(); p[1].msi_label="Extreme Performance".into(); p[2].msi_label="ECO-Silent".into();
-        Self { profiles:p,last:None,restore_on_login:false,original:None,original_mode:None }
+        Self { schema:0,last_report:String::new(),approved_screens:[vec![],vec![],vec![]],profiles:p,last:None,restore_on_login:true,original:None,original_mode:None }
     }
 }
 pub fn path()->Result<PathBuf,String>{ Ok(PathBuf::from(std::env::var_os("LOCALAPPDATA").ok_or("LOCALAPPDATA unavailable")?).join("PowerProfile").join("profiles.json")) }
-pub fn load()->Result<Config,String>{ let p=path()?; if !p.exists(){return Ok(Config::default())} serde_json::from_slice(&fs::read(p).map_err(|e|e.to_string())?).map_err(|e|e.to_string()) }
-pub fn save(c:&Config)->Result<(),String>{ let p=path()?; fs::create_dir_all(p.parent().unwrap()).map_err(|e|e.to_string())?; let tmp=p.with_extension("tmp"); fs::write(&tmp,serde_json::to_vec_pretty(c).map_err(|e|e.to_string())?).map_err(|e|e.to_string())?; fs::rename(tmp,p).map_err(|e|e.to_string()) }
+pub fn load()->Result<Config,String>{ let p=path()?; if !p.exists(){return Ok(Config::default())} {let mut c:Config=serde_json::from_slice(&fs::read(p).map_err(|e|e.to_string())?).map_err(|e|e.to_string())?;if c.schema<2{c.schema=2;c.restore_on_login=true;for profile in &mut c.profiles{profile.msi_index=None;}}Ok(c)} }
+pub fn save(c:&Config)->Result<(),String>{ let mut c=c.clone();c.schema=2;let p=path()?; fs::create_dir_all(p.parent().unwrap()).map_err(|e|e.to_string())?; let tmp=p.with_extension("tmp"); fs::write(&tmp,serde_json::to_vec_pretty(&c).map_err(|e|e.to_string())?).map_err(|e|e.to_string())?; fs::rename(tmp,p).map_err(|e|e.to_string()) }
 pub fn index(m:PowerMode)->usize{ m.to_stored_u32() as usize }
-#[cfg(test)] mod tests {use super::*;#[test]fn defaults_do_not_apply_hardware(){let c=Config::default();assert!(!c.restore_on_login);assert!(c.profiles.iter().all(|p|p.cpu.is_empty()&&p.screens.is_empty()&&p.msi_index.is_none()));}#[test]fn config_roundtrip(){let c=Config::default();let d:Config=serde_json::from_str(&serde_json::to_string(&c).unwrap()).unwrap();assert_eq!(d.profiles[2].msi_label,"ECO-Silent");}}
+#[cfg(test)] mod tests {use super::*;#[test]fn defaults_do_not_apply_hardware(){let c=Config::default();assert!(c.restore_on_login);assert!(c.profiles.iter().all(|p|p.cpu.is_empty()&&p.screens.is_empty()&&p.msi_index.is_none()));}#[test]fn config_roundtrip(){let c=Config::default();let d:Config=serde_json::from_str(&serde_json::to_string(&c).unwrap()).unwrap();assert_eq!(d.profiles[2].msi_label,"ECO-Silent");}}

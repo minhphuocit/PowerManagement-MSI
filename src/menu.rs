@@ -27,7 +27,7 @@ pub fn show_context_menu(hwnd: HWND) {
     let energy_saver_active = power::is_energy_saver_active();
 
     if energy_saver_active {
-        let status_label = to_wide("Energy saver active");
+        let status_label = to_wide("Energy Saver đang bật");
         unsafe {
             AppendMenuW(hmenu, MF_STRING | MF_GRAYED, 0, status_label.as_ptr());
             AppendMenuW(hmenu, MF_SEPARATOR, 0, ptr::null());
@@ -47,9 +47,7 @@ pub fn show_context_menu(hwnd: HWND) {
         if Some(mode) == current {
             flags |= MF_CHECKED;
         }
-        if energy_saver_active {
-            flags |= MF_GRAYED;
-        }
+        
         let wide_label = to_wide(mode.label());
         unsafe {
             AppendMenuW(
@@ -66,17 +64,17 @@ pub fn show_context_menu(hwnd: HWND) {
         AppendMenuW(hmenu, MF_SEPARATOR, 0, ptr::null());
     }
 
-    let settings = to_wide("Settings (double-click)");
+    let settings = to_wide("Cài đặt (nhấn đúp)");
     unsafe { AppendMenuW(hmenu, MF_STRING, IDM_SETTINGS as usize, settings.as_ptr()); }
 
     // About
-    let about_label = to_wide("About");
+    let about_label = to_wide("Giới thiệu");
     unsafe {
         AppendMenuW(hmenu, MF_STRING, IDM_ABOUT as usize, about_label.as_ptr());
     }
 
     // Quit
-    let quit_label = to_wide("Quit");
+    let quit_label = to_wide("Thoát");
     unsafe {
         AppendMenuW(hmenu, MF_STRING, IDM_QUIT as usize, quit_label.as_ptr());
     }

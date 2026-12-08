@@ -200,9 +200,9 @@ pub enum PowerMode {
 impl PowerMode {
     pub fn label(self) -> &'static str {
         match self {
-            PowerMode::Balanced => "Balanced",
-            PowerMode::BestPerformance => "Best Performance",
-            PowerMode::BestPowerEfficiency => "Best Power Efficiency",
+            PowerMode::Balanced => "Cân bằng",
+            PowerMode::BestPerformance => "Hiệu năng cao",
+            PowerMode::BestPowerEfficiency => "Tiết kiệm điện",
         }
     }
 
@@ -422,10 +422,10 @@ pub fn actual_mode() -> Result<PowerMode,String> {
     }
 }
 pub fn set_checked(mode: PowerMode) -> Result<(),String> {
-    if is_energy_saver_active() { return Err("Turn off Windows Energy Saver before switching Power mode".into()); }
-    let f = get_power_set_active_overlay().ok_or("Overlay API unavailable")?;
+    if is_energy_saver_active() && mode != PowerMode::BestPowerEfficiency { return Err("Windows đang bật Energy Saver; chưa thể chuyển Power Mode".into()); }
+    let f = get_power_set_active_overlay().ok_or("API Power Mode không khả dụng")?;
     let code = unsafe { f(&mode.to_guid()) };
-    if code != 0 { return Err(format!("Overlay write error {code}")); }
-    if actual_mode()? != mode { return Err("Windows did not confirm the requested overlay".into()); }
+    if code != 0 { return Err(format!("Lỗi ghi Power Mode {code}")); }
+    if actual_mode()? != mode { return Err("Windows chưa xác nhận Power Mode yêu cầu".into()); }
     Ok(())
 }

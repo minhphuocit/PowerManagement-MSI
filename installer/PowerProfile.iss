@@ -1,5 +1,5 @@
 #define MyAppName "PowerProfile"
-#define MyAppVersion "0.1.0"
+#define MyAppVersion "0.2.0"
 [Setup]
 AppId={{C11B7D69-0F9B-4F9D-9F6C-921AC38A5F03}
 AppName={#MyAppName}
@@ -21,7 +21,7 @@ CloseApplications=yes
 RestartApplications=no
 DisableProgramGroupPage=yes
 [Tasks]
-Name: "startup"; Description: "Start PowerProfile in the system tray when I sign in"; Flags: unchecked
+Name: "startup"; Description: "Tu khoi dong cung Windows"
 [Files]
 Source: "..\target\x86_64-pc-windows-msvc\release\powerprofile.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\README.md"; DestDir: "{app}"; Flags: ignoreversion
