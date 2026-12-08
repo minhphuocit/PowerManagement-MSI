@@ -1,0 +1,34 @@
+[package]
+name = "powerprofile"
+version = "0.1.0"
+edition = "2021"
+description = "PowerProfile - Windows 11 power and display profiles"
+license = "MIT OR Apache-2.0"
+build = "build.rs"
+
+[build-dependencies]
+embed-resource = "3.0"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[dependencies.windows-sys]
+version = "0.61"
+features = [
+    "Win32_UI_WindowsAndMessaging",
+    "Win32_UI_Shell",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Power",
+    "Win32_System_Threading",
+    "Win32_Security",
+    "Win32_Graphics_Gdi",
+    "Win32_Foundation",
+]
+
+[profile.release]
+opt-level = "z"
+lto = true
+strip = true
+codegen-units = 1
+panic = "abort"
