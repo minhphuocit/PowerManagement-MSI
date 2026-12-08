@@ -429,3 +429,28 @@ pub fn set_checked(mode: PowerMode) -> Result<(),String> {
     if actual_mode()? != mode { return Err("Windows chưa xác nhận Power Mode yêu cầu".into()); }
     Ok(())
 }
+
+/// Windows 11 24H2+ user Energy Saver toggle via the OS WNF notification.
+/// Undocumented: do not write registry or policy if the OS refuses the request.
+/// Source of the state name / payload convention: public G-Helper PowerNative.cs.
+pub fn set_energy_saver(wanted:bool)->Result<(),String>{
+    if energy_state()==Some(wanted){return Ok(())}
+    type Publish=unsafe extern "system" fn(u64,*const c_void,*const c_void,u32,*const c_void)->i32;
+    let lib=unsafe{windows_sys::Win32::System::LibraryLoader::GetModuleHandleW(to_wide("ntdll.dll").as_ptr())};
+    if lib.is_null(){return Err("Không có API Energy Saver".into())}
+    // ntdll is already loaded in every process; cache the function and module once.
+    static F:OnceLock<Option<Publish>>=OnceLock::new();
+    let f=F.get_or_init(||unsafe{GetProcAddress(lib,b"RtlPublishWnfStateData\0".as_ptr()).map(|p|core::mem::transmute::<*const (),Publish>(p as *const ()))});
+    let f=(*f).ok_or("Windows không hỗ trợ lệnh Energy Saver")?;
+    let value:u32=if wanted{1}else{2};
+    let result=unsafe{f(0x41C6013DA3BC3075,ptr::null(),(&value as *const u32).cast(),4,ptr::null())};
+    if result!=0{return Err(format!("Energy Saver bị từ chối (NTSTATUS 0x{:08x})",result as u32))}
+    // Read-only bounded wait, only during a user-requested transition.
+    for _ in 0..20{if energy_state()==Some(wanted){return Ok(())}std::thread::sleep(Duration::from_millis(100));}
+    Err("Windows chưa xác nhận Energy Saver; hãy kiểm tra Cài đặt nguồn".into())
+}
+pub fn energy_state()->Option<bool>{
+    let v=ENERGY_SAVER_STATE.load(Ordering::SeqCst);
+    if v<=2{return Some(v!=0)}
+    unsafe{let mut s:SYSTEM_POWER_STATUS=std::mem::zeroed();if GetSystemPowerStatus(&mut s)!=0 && s.SystemStatusFlag<=1{Some(s.SystemStatusFlag==1)}else{None}}
+}

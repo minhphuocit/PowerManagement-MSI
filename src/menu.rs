@@ -4,10 +4,10 @@ use windows_sys::Win32::Foundation::HWND;
 use windows_sys::Win32::Foundation::POINT;
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     AppendMenuW, CreatePopupMenu, DestroyMenu, GetCursorPos, SetForegroundWindow, TrackPopupMenu,
-    HMENU, MF_CHECKED, MF_GRAYED, MF_SEPARATOR, MF_STRING, TPM_BOTTOMALIGN, TPM_LEFTALIGN,
+    HMENU, MF_CHECKED, MF_SEPARATOR, MF_STRING, TPM_BOTTOMALIGN, TPM_LEFTALIGN,
 };
 
-use crate::power::{self, PowerMode};
+use crate::power::PowerMode;
 use crate::util::to_wide;
 
 // Menu item IDs
@@ -23,22 +23,13 @@ pub fn show_context_menu(hwnd: HWND) {
         return;
     }
 
-    let current = power::actual_mode().ok();
-    let energy_saver_active = power::is_energy_saver_active();
-
-    if energy_saver_active {
-        let status_label = to_wide("Energy Saver đang bật");
-        unsafe {
-            AppendMenuW(hmenu, MF_STRING | MF_GRAYED, 0, status_label.as_ptr());
-            AppendMenuW(hmenu, MF_SEPARATOR, 0, ptr::null());
-        }
-    }
+    let current = crate::config::active_profile();
 
     // Keep the tray menu order independent from the enum declaration order.
     const MENU_ORDER: [PowerMode; 3] = [
-        PowerMode::BestPerformance,
-        PowerMode::Balanced,
         PowerMode::BestPowerEfficiency,
+        PowerMode::Balanced,
+        PowerMode::BestPerformance,
     ];
 
     // Add power mode items (check mark on current mode)
@@ -67,11 +58,6 @@ pub fn show_context_menu(hwnd: HWND) {
     let settings = to_wide("Cài đặt (nhấn đúp)");
     unsafe { AppendMenuW(hmenu, MF_STRING, IDM_SETTINGS as usize, settings.as_ptr()); }
 
-    // About
-    let about_label = to_wide("Giới thiệu");
-    unsafe {
-        AppendMenuW(hmenu, MF_STRING, IDM_ABOUT as usize, about_label.as_ptr());
-    }
 
     // Quit
     let quit_label = to_wide("Thoát");

@@ -1,5 +1,5 @@
 #define MyAppName "PowerProfile"
-#define MyAppVersion "0.2.1"
+#define MyAppVersion "1.0.0"
 [Setup]
 AppId={{C11B7D69-0F9B-4F9D-9F6C-921AC38A5F03}
 AppName={#MyAppName}
@@ -9,9 +9,9 @@ DefaultGroupName=PowerProfile
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
-MinVersion=10.0.22000
+MinVersion=10.0.26100
 OutputDir=..\dist
-OutputBaseFilename=PowerProfile-Setup-x64-v0.2.1
+OutputBaseFilename=PowerProfile-Setup-x64-v1.0.0
 SetupIconFile=..\assets\balance.ico
 UninstallDisplayIcon={app}\powerprofile.exe
 Compression=lzma2
@@ -27,10 +27,11 @@ Source: "..\target\x86_64-pc-windows-msvc\release\powerprofile.exe"; DestDir: "{
 Source: "..\README.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\LICENSE-MIT"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\LICENSE-APACHE"; DestDir: "{app}"; Flags: ignoreversion
-Source: "..\LICENSE-MSI"; DestDir: "{app}"; Flags: ignoreversion
 [Icons]
 Name: "{userprograms}\PowerProfile"; Filename: "{app}\powerprofile.exe"; WorkingDir: "{app}"
 Name: "{userstartup}\PowerProfile"; Filename: "{app}\powerprofile.exe"; Parameters: "--tray"; WorkingDir: "{app}"; Tasks: startup
+[InstallDelete]
+Type: files; Name: "{app}\LICENSE-MSI"
 [Run]
 Filename: "{app}\powerprofile.exe"; Description: "Open PowerProfile"; Flags: nowait postinstall skipifsilent
 [UninstallRun]

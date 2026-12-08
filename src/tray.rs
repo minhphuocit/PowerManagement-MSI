@@ -128,8 +128,8 @@ pub fn create_hidden_window(
             WS_OVERLAPPEDWINDOW & !0x00040000 & !0x00010000,
             CW_USEDEFAULT,
             CW_USEDEFAULT,
-            782,
-            785,
+            800,
+            795,
             0 as HWND,
             0 as HMENU,
             hinstance,
@@ -175,6 +175,9 @@ pub fn default_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRE
 
 pub fn unknown_tray_icon(hwnd: HWND) {
     let mut nid = tray_icon_data(hwnd, PowerMode::Balanced);
-    nid.szTip = to_wide_array::<128>("PowerProfile - Không đọc được chế độ Windows");
+    nid.szTip = to_wide_array::<128>("PowerProfile - Power Plan ngoài ứng dụng");
     unsafe { Shell_NotifyIconW(NIM_MODIFY, &nid); }
 }
+
+/// Nonmodal notification for partial failure only; no always-running worker.
+pub fn report(h:HWND,t:&str){let mut n:NOTIFYICONDATAW=unsafe{mem::zeroed()};n.cbSize=mem::size_of::<NOTIFYICONDATAW>() as u32;n.hWnd=h;n.uID=TRAY_ICON_ID;n.uFlags=windows_sys::Win32::UI::Shell::NIF_INFO;n.szInfoTitle=to_wide_array::<64>("PowerProfile");n.szInfo=to_wide_array::<256>(t);unsafe{Shell_NotifyIconW(NIM_MODIFY,&n);}}
