@@ -5,21 +5,11 @@
 /// Balanced:              00000000-0000-0000-0000-000000000000
 /// Best Performance:      ded574b5-45a0-4f42-8737-46345c09c238
 /// Best Power Efficiency: 961cc777-2547-4f9d-8174-7d86181b8a7a
-use std::ffi::c_void;
 use std::ptr;
-use std::sync::atomic::{AtomicPtr, AtomicU32, Ordering};
-use std::sync::{Condvar, Mutex, Once, OnceLock};
-use std::time::Duration;
+use std::sync::{Once, OnceLock};
 
-use windows_sys::core::GUID as WinGuid;
-use windows_sys::Win32::Foundation::{HANDLE, HMODULE, WIN32_ERROR};
+use windows_sys::Win32::Foundation::HMODULE;
 use windows_sys::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryExW, LOAD_LIBRARY_SEARCH_SYSTEM32};
-use windows_sys::Win32::System::Power::{
-    GetSystemPowerStatus, PowerSettingRegisterNotification, PowerSettingUnregisterNotification,
-    DEVICE_NOTIFY_SUBSCRIBE_PARAMETERS, HPOWERNOTIFY, POWERBROADCAST_SETTING, SYSTEM_POWER_STATUS,
-};
-use windows_sys::Win32::UI::WindowsAndMessaging::DEVICE_NOTIFY_CALLBACK;
-
 /// GUID struct matching Windows GUID layout (128-bit)
 #[repr(C)]
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -100,23 +90,6 @@ static LOG_NO_OVERLAY_GETTER: Once = Once::new();
 static POWER_GET_EFFECTIVE_OVERLAY: OnceLock<Option<FnPowerGetOverlay>> = OnceLock::new();
 static POWER_GET_ACTUAL_OVERLAY: OnceLock<Option<FnPowerGetOverlay>> = OnceLock::new();
 static POWER_SET_ACTIVE_OVERLAY: OnceLock<Option<FnPowerSetOverlay>> = OnceLock::new();
-
-const ENERGY_SAVER_STATUS_UNKNOWN: u32 = u32::MAX;
-const ENERGY_SAVER_STATUS_OFF: u32 = 0;
-const ENERGY_SAVER_STATE_QUERY_TIMEOUT: Duration = Duration::from_millis(250);
-
-const GUID_ENERGY_SAVER_STATUS: WinGuid = WinGuid {
-    data1: 0x550e8400,
-    data2: 0xe29b,
-    data3: 0x41d4,
-    data4: [0xa7, 0x16, 0x44, 0x66, 0x55, 0x44, 0x00, 0x00],
-};
-
-static ENERGY_SAVER_STATE: AtomicU32 = AtomicU32::new(ENERGY_SAVER_STATUS_UNKNOWN);
-static ENERGY_SAVER_READY: Mutex<bool> = Mutex::new(false);
-static ENERGY_SAVER_READY_CVAR: Condvar = Condvar::new();
-static INIT_ENERGY_SAVER: Once = Once::new();
-static ENERGY_SAVER_REGISTRATION: AtomicPtr<c_void> = AtomicPtr::new(ptr::null_mut());
 
 fn get_powrprof_lib() -> Option<HMODULE> {
     let handle = POWRPROF_LIB.get_or_init(|| {
@@ -258,114 +231,6 @@ impl PowerMode {
     }
 }
 
-fn guid_eq(left: &WinGuid, right: &WinGuid) -> bool {
-    left.data1 == right.data1
-        && left.data2 == right.data2
-        && left.data3 == right.data3
-        && left.data4 == right.data4
-}
-
-unsafe extern "system" fn energy_saver_callback(
-    _context: *const c_void,
-    _notification_type: u32,
-    setting: *const c_void,
-) -> u32 {
-    if setting.is_null() {
-        return 0;
-    }
-
-    let setting = &*(setting as *const POWERBROADCAST_SETTING);
-    if !guid_eq(&setting.PowerSetting, &GUID_ENERGY_SAVER_STATUS) || setting.DataLength < 4 {
-        return 0;
-    }
-
-    let status = ptr::read_unaligned(setting.Data.as_ptr().cast::<u32>());
-    ENERGY_SAVER_STATE.store(status, Ordering::SeqCst);
-    crate::debug_log!(
-        "energy_saver_callback => type={}, status={}",
-        _notification_type,
-        status
-    );
-
-    let mut ready = ENERGY_SAVER_READY
-        .lock()
-        .unwrap_or_else(|err| err.into_inner());
-    *ready = true;
-    ENERGY_SAVER_READY_CVAR.notify_all();
-    0
-}
-
-pub fn init_energy_saver_tracking() {
-    INIT_ENERGY_SAVER.call_once(|| unsafe {
-        let params = DEVICE_NOTIFY_SUBSCRIBE_PARAMETERS {
-            Callback: Some(energy_saver_callback),
-            Context: ptr::null_mut(),
-        };
-        let mut registration: *mut c_void = ptr::null_mut();
-        let result: WIN32_ERROR = PowerSettingRegisterNotification(
-            &GUID_ENERGY_SAVER_STATUS,
-            DEVICE_NOTIFY_CALLBACK,
-            (&params as *const DEVICE_NOTIFY_SUBSCRIBE_PARAMETERS).cast_mut() as HANDLE,
-            &mut registration,
-        );
-        crate::debug_log!("PowerSettingRegisterNotification => result={}", result);
-
-        if result != 0 {
-            return;
-        }
-
-        ENERGY_SAVER_REGISTRATION.store(registration, Ordering::Release);
-
-        let ready = ENERGY_SAVER_READY
-            .lock()
-            .unwrap_or_else(|err| err.into_inner());
-        let _ = ENERGY_SAVER_READY_CVAR
-            .wait_timeout_while(ready, ENERGY_SAVER_STATE_QUERY_TIMEOUT, |ready| !*ready)
-            .unwrap_or_else(|err| err.into_inner());
-    });
-}
-
-pub fn shutdown_energy_saver_tracking() {
-    let registration = ENERGY_SAVER_REGISTRATION.swap(ptr::null_mut(), Ordering::AcqRel);
-    if registration.is_null() {
-        return;
-    }
-
-    unsafe {
-        let _result = PowerSettingUnregisterNotification(registration as HPOWERNOTIFY);
-        crate::debug_log!("PowerSettingUnregisterNotification => result={}", _result);
-    }
-}
-
-pub fn is_energy_saver_active() -> bool {
-    let energy_saver_status = ENERGY_SAVER_STATE.load(Ordering::SeqCst);
-    if energy_saver_status != ENERGY_SAVER_STATUS_UNKNOWN {
-        let active = energy_saver_status != ENERGY_SAVER_STATUS_OFF;
-        crate::debug_log!(
-            "is_energy_saver_active => status={}, active={}",
-            energy_saver_status,
-            active
-        );
-        return active;
-    }
-
-    unsafe {
-        let mut status: SYSTEM_POWER_STATUS = std::mem::zeroed();
-        if GetSystemPowerStatus(&mut status) == 0 {
-            crate::debug_log!("GetSystemPowerStatus failed, defaulting to false");
-            return false;
-        }
-
-        let active = status.SystemStatusFlag == 1;
-        crate::debug_log!(
-            "is_energy_saver_active => SystemStatusFlag={}, active={}",
-            status.SystemStatusFlag,
-            active
-        );
-        active
-    }
-}
-
 /// Get the current active power mode overlay via Win32 API (dynamic load).
 pub fn get_current_mode() -> PowerMode {
     unsafe {
@@ -422,7 +287,6 @@ pub fn actual_mode() -> Result<PowerMode,String> {
     }
 }
 pub fn set_checked(mode: PowerMode) -> Result<(),String> {
-    if is_energy_saver_active() && mode != PowerMode::BestPowerEfficiency { return Err("Windows đang bật Energy Saver; chưa thể chuyển Power Mode".into()); }
     let f = get_power_set_active_overlay().ok_or("API Power Mode không khả dụng")?;
     let code = unsafe { f(&mode.to_guid()) };
     if code != 0 { return Err(format!("Lỗi ghi Power Mode {code}")); }
@@ -430,27 +294,3 @@ pub fn set_checked(mode: PowerMode) -> Result<(),String> {
     Ok(())
 }
 
-/// Windows 11 24H2+ user Energy Saver toggle via the OS WNF notification.
-/// Undocumented: do not write registry or policy if the OS refuses the request.
-/// Source of the state name / payload convention: public G-Helper PowerNative.cs.
-pub fn set_energy_saver(wanted:bool)->Result<(),String>{
-    if energy_state()==Some(wanted){return Ok(())}
-    type Publish=unsafe extern "system" fn(u64,*const c_void,*const c_void,u32,*const c_void)->i32;
-    let lib=unsafe{windows_sys::Win32::System::LibraryLoader::GetModuleHandleW(to_wide("ntdll.dll").as_ptr())};
-    if lib.is_null(){return Err("Không có API Energy Saver".into())}
-    // ntdll is already loaded in every process; cache the function and module once.
-    static F:OnceLock<Option<Publish>>=OnceLock::new();
-    let f=F.get_or_init(||unsafe{GetProcAddress(lib,b"RtlPublishWnfStateData\0".as_ptr()).map(|p|core::mem::transmute::<*const (),Publish>(p as *const ()))});
-    let f=(*f).ok_or("Windows không hỗ trợ lệnh Energy Saver")?;
-    let value:u32=if wanted{1}else{2};
-    let result=unsafe{f(0x41C6013DA3BC3075,ptr::null(),(&value as *const u32).cast(),4,ptr::null())};
-    if result!=0{return Err(format!("Energy Saver bị từ chối (NTSTATUS 0x{:08x})",result as u32))}
-    // Read-only bounded wait, only during a user-requested transition.
-    for _ in 0..20{if energy_state()==Some(wanted){return Ok(())}std::thread::sleep(Duration::from_millis(100));}
-    Err("Windows chưa xác nhận Energy Saver; hãy kiểm tra Cài đặt nguồn".into())
-}
-pub fn energy_state()->Option<bool>{
-    let v=ENERGY_SAVER_STATE.load(Ordering::SeqCst);
-    if v<=2{return Some(v!=0)}
-    unsafe{let mut s:SYSTEM_POWER_STATUS=std::mem::zeroed();if GetSystemPowerStatus(&mut s)!=0 && s.SystemStatusFlag<=1{Some(s.SystemStatusFlag==1)}else{None}}
-}

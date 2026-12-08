@@ -4,6 +4,7 @@ use windows_sys::core::GUID;
 use crate::config::{Pair,Profile};
 #[link(name="powrprof")]
 extern "system" {
+    fn PowerReadSettingAttributes(sub:*const GUID,set:*const GUID)->u32;
     fn PowerDuplicateScheme(root:*mut c_void,source:*const GUID,dest:*mut *mut GUID)->u32;
     fn PowerWriteFriendlyName(root:*mut c_void,scheme:*const GUID,sub:*const GUID,set:*const GUID,name:*const u8,size:u32)->u32;
     fn PowerDeleteScheme(root:*mut c_void,scheme:*const GUID)->u32;
@@ -215,3 +216,16 @@ pub fn activate(id:&str)->Result<(),String>{let g=guid(id)?;let r=unsafe{PowerSe
 pub fn duplicate(name:&str)->Result<String,String>{let source=guid(BASE)?;let mut dest=ptr::null_mut();let r=unsafe{PowerDuplicateScheme(ptr::null_mut(),&source,&mut dest)};if r!=0||dest.is_null(){return Err(format!("Không tạo được Power Plan: {r}"))}let g=unsafe{*dest};unsafe{LocalFree(dest.cast());}let w=crate::util::to_wide(name);let r=unsafe{PowerWriteFriendlyName(ptr::null_mut(),&g,ptr::null(),ptr::null(),w.as_ptr().cast(),(w.len()*2)as u32)};if r!=0{unsafe{PowerDeleteScheme(ptr::null_mut(),&g);}return Err(format!("Không đặt tên Power Plan: {r}"))}Ok(text(&g))}
 pub fn delete_created(id:&str){if active().ok().as_deref()!=Some(id){if let Ok(g)=guid(id){unsafe{PowerDeleteScheme(ptr::null_mut(),&g);}}}}
 pub fn check_managed(id:&str)->Result<(),String>{if id==BASE{return Err("Không ghi vào Balanced gốc".into())}let g=guid(id)?;if read(&g,0,true).is_none(){return Err("Power Plan đã lưu không còn tồn tại".into())}Ok(())}
+
+// Curated performance, cooling and energy controls; never expose hidden settings.
+const EDITOR_CANDIDATES:&[usize]=&[0,1,2,3,4,5,6,7,8,9,15,17,21,25,28,30,31,34,37,39,47,48,50,51,54,64,70,124,130,131,132,137,138,139,153,154,155,160,168];
+pub fn editor_indices()->Vec<usize>{
+    let Ok(g)=guid(BASE) else{return Vec::new()};
+    EDITOR_CANDIDATES.iter().copied().filter(|&i|{
+        let s=&SETTINGS[i];
+        let (Ok(a),Ok(b))=(guid(s.subgroup),guid(s.id)) else{return false};
+        !s.readonly && (unsafe{PowerReadSettingAttributes(&a,&b)}&1)==0 && (read(&g,i,true).is_some()||read(&g,i,false).is_some())
+    }).collect()
+}
+
+#[cfg(test)] mod editor_tests { use super::*; #[test] fn editor_is_curated(){let mut ids=std::collections::HashSet::new();for &i in EDITOR_CANDIDATES{assert!(i<SETTINGS.len());assert!(ids.insert(i));assert!(!SETTINGS[i].readonly);assert_ne!(SETTINGS[i].group,"Tiết kiệm năng lượng");assert_ne!(SETTINGS[i].group,"Pin");}assert!(ids.contains(&0)&&ids.contains(&5)&&ids.contains(&160));} }

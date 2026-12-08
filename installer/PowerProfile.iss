@@ -1,5 +1,5 @@
 #define MyAppName "PowerProfile"
-#define MyAppVersion "1.0.0"
+#define MyAppVersion "1.0.1"
 [Setup]
 AppId={{C11B7D69-0F9B-4F9D-9F6C-921AC38A5F03}
 AppName={#MyAppName}
@@ -11,7 +11,7 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0.26100
 OutputDir=..\dist
-OutputBaseFilename=PowerProfile-Setup-x64-v1.0.0
+OutputBaseFilename=PowerProfile-Setup-x64-v1.0.1
 SetupIconFile=..\assets\balance.ico
 UninstallDisplayIcon={app}\powerprofile.exe
 Compression=lzma2
