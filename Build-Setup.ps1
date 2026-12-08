@@ -12,5 +12,5 @@ $compiler = if ($iscc) { $iscc.Source } else { Join-Path ${env:ProgramFiles(x86)
 if (!(Test-Path -LiteralPath $compiler)) { throw 'Inno Setup 6 is required to compile the installer.' }
 & $compiler '.\installer\PowerProfile.iss'
 if ($LASTEXITCODE -ne 0) { throw 'Installer build failed.' }
-Get-Item '.\dist\PowerProfile-Setup-x64.exe' | Select-Object FullName,Length
-Get-FileHash '.\dist\PowerProfile-Setup-x64.exe' -Algorithm SHA256
+Get-Item '.\dist\PowerProfile-Setup-x64-v0.2.1.exe' | Select-Object FullName,Length
+Get-FileHash '.\dist\PowerProfile-Setup-x64-v0.2.1.exe' -Algorithm SHA256

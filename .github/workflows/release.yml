@@ -35,11 +35,11 @@ jobs:
           $iscc = if ($cmd) { $cmd.Source } else { Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe' }
           & $iscc installer\PowerProfile.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          Get-FileHash dist\PowerProfile-Setup-x64.exe -Algorithm SHA256 | Format-List | Out-File dist\SHA256.txt
+          Get-FileHash dist\PowerProfile-Setup-x64-v0.2.1.exe -Algorithm SHA256 | Format-List | Out-File dist\SHA256.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: PowerProfile-Setup-x64
+          name: PowerProfile-Setup-x64-v0.2.1
           path: |
-            dist/PowerProfile-Setup-x64.exe
+            dist/PowerProfile-Setup-x64-v0.2.1.exe
             dist/SHA256.txt
             target/x86_64-pc-windows-msvc/release/powerprofile.exe

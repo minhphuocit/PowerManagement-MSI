@@ -1,5 +1,5 @@
 #![windows_subsystem = "windows"]
-mod debug;mod menu;mod power;mod tray;mod util;mod config;mod plan;mod display;mod msi;mod ui;
+mod debug;mod menu;mod power;mod tray;mod util;mod config;mod plan;mod display;mod overlay;mod msi;mod ui;
 pub(crate) use debug::debug_log;
 use std::{ptr,sync::atomic::{AtomicBool,AtomicU32,Ordering}};
 use windows_sys::Win32::{Foundation::{CloseHandle,ERROR_ALREADY_EXISTS,GetLastError,HWND,LPARAM,LRESULT,WPARAM},System::Threading::CreateMutexW,UI::WindowsAndMessaging::*};
@@ -17,7 +17,7 @@ unsafe extern "system" fn wnd_proc(h:HWND,msg:u32,w:WPARAM,l:LPARAM)->LRESULT{
         tray::WM_TRAY_ICON=>{if BUSY.load(Ordering::Acquire){return 0}match (l&0xffff)as u32{WM_RBUTTONUP=>{menu::show_context_menu(h);},WM_LBUTTONDBLCLK=>{ui::show(h);},_=>{}}0},
         SHOW_SETTINGS=>{if !BUSY.load(Ordering::Acquire){ui::show(h);}0},
         EXIT_APP=>{if !BUSY.load(Ordering::Acquire){DestroyWindow(h);}0},
-        WM_COMMAND=>{let id=(w&0xffff)as u32;match id{menu::IDM_QUIT=>{if !BUSY.load(Ordering::Acquire){DestroyWindow(h);}},menu::IDM_SETTINGS=>ui::show(h),menu::IDM_ABOUT=>{MessageBoxW(h,to_wide("PowerProfile 0.2.0 - bản thử nghiệm\nDựa trên powermode-tray của Akira Shimosako.\nKhông cài service, không thay thế phím tắt.").as_ptr(),to_wide("Giới thiệu PowerProfile").as_ptr(),MB_OK);},_=>{if let Some(m)=PowerMode::from_menu_id(id){apply(h,m,true,false);}else if ui::action_command(id)||ui::group_command(id,(w>>16)as u32){if let Some(_guard)=busy(){ui::handle(h,id);refresh(h,true);}}}}0},
+        WM_COMMAND=>{let id=(w&0xffff)as u32;match id{menu::IDM_QUIT=>{if !BUSY.load(Ordering::Acquire){DestroyWindow(h);}},menu::IDM_SETTINGS=>ui::show(h),menu::IDM_ABOUT=>{MessageBoxW(h,to_wide("PowerProfile 0.2.1 - bản thử nghiệm\nDựa trên powermode-tray của Akira Shimosako.\nKhông cài service, không thay thế phím tắt.").as_ptr(),to_wide("Giới thiệu PowerProfile").as_ptr(),MB_OK);},_=>{if let Some(m)=PowerMode::from_menu_id(id){apply(h,m,true,false);}else if ui::action_command(id)||ui::group_command(id,(w>>16)as u32){if let Some(_guard)=busy(){ui::handle(h,id);refresh(h,true);}}}}0},
         WM_TIMER=>{match w{POLL=>refresh(h,false),RESTORE_LOGIN=>{KillTimer(h,RESTORE_LOGIN);if let Ok(c)=config::load(){if c.restore_on_login{apply(h,PowerMode::BestPowerEfficiency,true,true);}}},_=>{}}0},
         WM_CTLCOLORSTATIC=>ui::color_static(w,l),WM_ERASEBKGND=>ui::erase(h,w),WM_CLOSE=>{ShowWindow(h,SW_HIDE);0},WM_QUERYENDSESSION=>1,WM_ENDSESSION=>{if w!=0{DestroyWindow(h);}0},
         WM_DESTROY=>{KillTimer(h,POLL);KillTimer(h,RESTORE_LOGIN);tray::remove_tray_icon(h);power::shutdown_energy_saver_tracking();PostQuitMessage(0);0},
